@@ -14,6 +14,9 @@
 #include "userprog/process.h"   // for process_execute, process_wait
 #include "lib/string.h"         // for strlcpy
 #include "filesys/filesys.h"
+#ifdef VM
+#include "vm/spt.h"
+#endif
 
 static void syscall_handler (struct intr_frame *);
 struct lock filesys_lock; // 커널 전체에서 공유할 수 있는 락 변수 선언
@@ -31,9 +34,22 @@ void
 check_addr(const void *vaddr){
   // 1. 널포인터인지
   // 2. 유저 가장 메모리 영역(PHYS_BASE 미만)이 맞는지
-  // 3. 페이지 디렉토리에 실제로 매핑된 페이지가 존재하는지
-  if(vaddr== NULL || !is_user_vaddr(vaddr) || pagedir_get_page(thread_current() -> pagedir, vaddr)== NULL)
+  // (3. 페이지 디렉토리에 실제로 매핑된 페이지가 존재하는지)
+  if(vaddr== NULL || !is_user_vaddr(vaddr))
     sys_exit(-1); // 유효하지 않으면 종료. 
+#ifdef VM
+  // 사용 가능한 주소인지 확인
+  // 1. page table에 매핑되어 있는지
+  // 2. SPT에 있는지(아직 올라오지 않았거나 swap out됨)
+  // 위 두 경우에 해당하지 않는다면 이 프로세스에 있는 주소가 아니므로 종료
+  if(pagedir_get_page(thread_current()->pagedir, vaddr) == NULL
+     && spt_find(thread_current(), (void *) vaddr) == NULL)
+     sys_exit(-1);
+#else
+  // prj 1과 동일
+  if(pagedir_get_page(thread_current()-> pagedir, vaddr) == NULL)
+    sys_exit(-1);
+#endif
   return;
 }
 

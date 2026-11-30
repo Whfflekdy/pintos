@@ -5,6 +5,9 @@
 #include <debug.h>
 #include <list.h>
 #include <stdint.h>
+#ifdef VM
+#include <hash.h> // for SPT
+#endif
 #include "threads/synch.h"
 
 #ifndef USERPROG
@@ -113,6 +116,12 @@ struct thread
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
+
+#ifdef VM
+    /* SPT field = 이 스레드의 유효한 page, 데이터의 위치(hash table 사용) */
+   
+    struct hash spt;
+#endif
 
     // 부모-자식, 동기화 관련 필드들
     struct thread *parent;              /* 부모 프로세스 포인터(자식이 종료된 후 부모를 깨울 때의 역참조를 위해) */

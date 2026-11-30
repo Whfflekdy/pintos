@@ -17,6 +17,7 @@
 #include "threads/palloc.h"
 #ifdef VM
 #include "vm/frame.h" // for frame 함수들
+#include "vm/spt.h" // for spt_init, spt_destroy, spt_add_file, spt_add_zero, spt_load
 #endif
 #include "threads/thread.h"
 #include "threads/vaddr.h"
@@ -301,6 +302,7 @@ process_exit (void)
       // frame_free_all 함수 내부에서 cur->pagedir로 upage 매핑을 지우기 떄문에
       // cur->pagedir보다 먼저 해야 함.
       frame_free_all(cur);
+      spt_destroy(&cur->spt); // frame_free_all(cur) 이후: 지워진 걸 읽지 않도록. 
 #endif
       cur->pagedir = NULL;
       pagedir_activate (NULL);
@@ -426,6 +428,10 @@ load (const char *file_name, void (**eip) (void), void **esp)
   t->pagedir = pagedir_create ();
   if (t->pagedir == NULL)
     goto done;
+#ifdef VM
+  // 현재 프로세스의 SPT 준비(pg dir을 만든 직후, 실행 파일을 읽기(load_segment) 직전에)
+  spt_init(&t->spt);
+#endif
   process_activate ();
 
   // TODO_1: parse file name
@@ -735,22 +741,21 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       /* Get a page of memory */
       // frame table로 user frame을 받음. 
 #ifdef VM
-      uint8_t *kpage = frame_alloc(0, upage);
+      // lazy loading
+      if(spt_add_file(upage, file, ofs, page_read_bytes, page_zero_bytes, writable))
+        return false;
+
+      // 다음 page의 file 위치(ofs)
+      ofs += page_read_bytes;
 #else
       uint8_t *kpage = palloc_get_page(PAL_USER);
-#endif
       if(kpage== NULL)
         return false;
       
       /* Load this page */
       if(file_read(file, kpage, page_read_bytes)!= (int) page_read_bytes)
       {
-#ifdef VM
-        // 실패
-        frame_free(kpage);
-#else
         palloc_free_page(kpage);
-#endif
         return false;
       }
       // 읽었다면 나며지 부분은 0으로 
@@ -759,39 +764,11 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       /* Add the page to the process's addr space*/
       if(!install_page(upage, kpage, writable))
       {
-#ifdef VM
-        // 프레임 정리(매핑 실패)
-        frame_free(kpage);
-#else
         palloc_free_page(kpage);
-#endif
         return false;
       }
-#ifdef VM
-        // 이제 evict해도 되므로 pin 해제
-      frame_unpin(kpage);
 #endif
 
-//      /* Get a page of memory. */
-//      uint8_t *kpage = palloc_get_page (PAL_USER);
-//      if (kpage == NULL)
-//        return false;
-//
-//      /* Load this page. */
-//      if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes)
-//        {
-//          palloc_free_page (kpage);
-//          return false; 
-//        }
-//      memset (kpage + page_read_bytes, 0, page_zero_bytes);
-//
-//      /* Add the page to the process's address space. */
-//      if (!install_page (upage, kpage, writable)) 
-//        {
-//          palloc_free_page (kpage);
-//          return false; 
-//        }
-//
       /* Advance. */
       
       read_bytes -= page_read_bytes;
@@ -807,35 +784,36 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 static bool
 setup_stack (void **esp) 
 {
-  uint8_t *kpage;
   bool success = false;
 
 #ifdef VM
-  // 스택의 frame을 frame table에서 할당.
-  kpage = frame_alloc(PAL_ZERO, ((uint8_t *)PHYS_BASE)-PGSIZE);
+  void *upage = ((uint8_t *)PHYS_BASE) - PGSIZE;
+
+  // SPT에 0으로 채운 page, 쓰기 가능으로 추가
+  struct page *p = spt_add_zero(upage, true);
+
+  // load
+  if(p!= NULL && spt_load(p))
+  {
+    *esp = PHYS_BASE;
+    success = true;
+  }
+
 #else
+  uint8_t *kpage;
   // 스택으로 사용할 4KB의 메모리 한 페이지를 할당 받음.
   kpage = palloc_get_page (PAL_USER | PAL_ZERO);
-#endif
   if (kpage != NULL) 
     {
       // 할당받은 물리 페이지를 유저의 가상 주소 공간의 최상단에 배치.
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
       // %esp 레지스터가 스택의 top을 가리키도록 설정.
-      if (success)
-        {  
+      if (success) 
           *esp = PHYS_BASE; 
-#ifdef VM
-          frame_unpin(kpage);
-#endif
-        }
       else
-#ifdef VM
-        frame_free(kpage); // 연결 실패이므로 프레임 해제
-#else
         palloc_free_page (kpage);
-#endif
     }
+#endif
   return success;
 }
 

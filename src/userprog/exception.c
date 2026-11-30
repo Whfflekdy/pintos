@@ -6,6 +6,9 @@
 #include "threads/thread.h"
 #include "threads/vaddr.h"      /* is_user_vaddr */
 #include "userprog/syscall.h"   /* sys_exit */
+#ifdef VM
+#include "vm/spt.h"
+#endif
 
 /* Number of page faults processed. */
 static long long page_fault_cnt;
@@ -150,6 +153,23 @@ page_fault (struct intr_frame *f)
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
+#ifdef VM
+   // 정상 page fault인지 확인한 이후,
+   // 맞다면 page load -> return
+   // 틀리다면 기존처럼 프로세스 종료.
+
+   if(not_present && is_user_vaddr(fault_addr))
+   {
+      struct page *p = spt_find(thread_current(), fault_addr);
+
+      // SPT에 존재하며, 아직 load되지 않았고, read이거나 writable이면 load
+      if(p!= NULL && !p->loaded && (!write || p->writable))
+      {
+         if(spt_load(p))
+            return;
+      }
+   }
+#endif
   /* 추가: 유저 모드에서 난 fault, 또는 커널이 유저 주소를 건드리다 난 fault
      → 해당 프로세스만 exit(-1)로 종료 */
   if (user || is_user_vaddr (fault_addr))
