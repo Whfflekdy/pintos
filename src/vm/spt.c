@@ -10,6 +10,8 @@
 #include "threads/vaddr.h"
 #include "userprog/pagedir.h"
 #include "vm/frame.h"
+#include "vm/swap.h" // for swap_in
+
 
 // 전역 락. (process.c에도 있기 떄문에 extern)
 extern struct lock filesys_lock;
@@ -34,6 +36,9 @@ static void
 page_destroy (struct hash_elem *e, void *aux UNUSED)
 {
     struct page *p = hash_entry(e, struct page, elem);
+
+    if(p->swap_slot != SWAP_ERROR)
+        swap_free(p->swap_slot);
     free(p);
 }
 
@@ -77,7 +82,7 @@ spt_new(void *upage, bool writable, enum page_type type)
     p->ofs = 0;
     p->read_bytes = 0;
     p->zero_bytes = 0;
-    p->swap_slot = 0;
+    p->swap_slot = SWAP_ERROR;
 
     // 현재 스레드의 SPT에 삽입
     if(hash_insert(&thread_current() -> spt, &p->elem)!= NULL)
@@ -148,8 +153,9 @@ spt_load(struct page *p)
             break;
 
         case PAGE_SWAP:
-            frame_free(kpage);
-            return false;
+            swap_in(p->swap_slot, kpage);
+            p->swap_slot = SWAP_ERROR; // 비웠으니 없음으로 표시
+            break;
     }
 
     if(pagedir_get_page(t->pagedir, p->upage)!= NULL
