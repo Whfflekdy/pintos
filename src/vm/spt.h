@@ -50,6 +50,9 @@ bool spt_add_file(void *upage, struct file *file, off_t ofs,
     uint32_t read_bytes, uint32_t zero_bytes, bool writable);
 struct page *spt_add_zero(void *upage, bool writable);
 
+bool spt_pin_buffer(const void *buffer, size_t size);
+void spt_unpin_buffer(const void *buffer, size_t size);
+
 // 메모리에 load하는 함수
 bool spt_load(struct page *p);
 

@@ -172,3 +172,45 @@ spt_load(struct page *p)
     frame_unpin(kpage);
     return true;
 }
+
+bool
+spt_pin_buffer(const void *buffer, size_t size)
+{
+    if(size == 0)   // 빈 버퍼라면
+        return true; // 아무 것도 안 함
+    
+    // 버퍼의 첫 page와 마지막 page
+    uint8_t *upage = pg_round_down(buffer);
+    uint8_t *last = pg_round_down((const uint8_t *) buffer + size -1);
+
+    for(; upage <= last; upage += PGSIZE)
+    {
+        struct page *p = spt_find(thread_current(), upage);
+        if(p==NULL)
+            return false;
+
+        while(!frame_pin_page(p)) // pin할 때까지. 
+        {
+            if(!p->loaded && !spt_load(p))
+                return false; // 프레임 부족, 파일 읽기 실패.
+        }
+    }
+    return true;
+}
+
+void 
+spt_unpin_buffer(const void *buffer, size_t size) // pin page들 unpin.
+{
+    if(size == 0)
+        return;
+
+    uint8_t *upage = pg_round_down(buffer);
+    uint8_t *last = pg_round_down((const uint8_t *)buffer + size -1);
+
+    for(; upage <= last; upage += PGSIZE)
+    {
+        struct page *p = spt_find(thread_current(), upage);
+        if(p!= NULL && p->loaded)
+            frame_unpin(p->kpage);
+    }
+}

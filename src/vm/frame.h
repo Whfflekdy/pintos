@@ -22,6 +22,7 @@ struct frame
 void frame_init(void);
 void *frame_alloc(enum palloc_flags flags, struct page *p);
 void frame_free(void *kpage);
+bool frame_pin_page(struct page *p);
 void frame_unpin(void *kpage);
 void frame_free_all(struct thread* owner);
 

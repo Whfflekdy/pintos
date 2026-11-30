@@ -283,9 +283,17 @@ sys_read(int fd, void *buffer, unsigned size){
   struct file *file = curr ->fd_table[fd];
   if(file == NULL) return -1;
   
+#ifdef VM
+  // file system이 디스크 lock을 쥔 채로 buffer에 직접 씀. 
+  if(!spt_pin_buffer(buffer, size)) // 버퍼 page를 미리 올리고 pin
+    sys_exit(-1);
+#endif
   lock_acquire(&filesys_lock);
   off_t bytes_read = file_read(file, buffer, size);
   lock_release(&filesys_lock);
+#ifdef VM
+  spt_unpin_buffer(buffer, size); // 다시 unpin(크리티컬 세션 이후)
+#endif
 
   return (int)bytes_read;
 }
@@ -330,9 +338,18 @@ sys_write(int fd, const void *buffer, unsigned size){
   // 있다면 file_write() 호출 및 쓰여진 바이트 수 반환
   if(file == NULL) return -1;
 
+#ifdef VM
+  // 파일 시스템이 디스크 lock을 쥔 채로 buffer에서 직접 읽기 때문에
+  // 미리 올리고 pin해야 함.
+  if(!spt_pin_buffer(buffer, size))
+    sys_exit(-1);
+#endif
   lock_acquire(&filesys_lock);
   off_t bytes_written = file_write(file, buffer, size);
   lock_release(&filesys_lock);
+#ifdef VM
+  spt_unpin_buffer(buffer, size);
+#endif
 
   return (int)bytes_written;
 }

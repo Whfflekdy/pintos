@@ -149,6 +149,24 @@ void frame_free(void *kpage)
     lock_release(&frame_lock);
 }
 
+bool 
+frame_pin_page(struct page *p) // p가 메모리에 있다면 pin
+{
+    bool ok = false;
+    lock_acquire(&frame_lock);
+    if(p->loaded)
+    {
+        struct frame *f = frame_find(p->kpage);
+        if(f!=NULL && f->page == p)
+        {
+            f->pinned = true;
+            ok = true;
+        }
+    }
+    lock_release(&frame_lock);
+    return ok;
+}
+
 /* pin을 해제하는 함수 -> 해당 프레임이 eviction 후보가 됨 */
 void 
 frame_unpin(void *kpage)
