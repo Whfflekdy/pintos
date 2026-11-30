@@ -122,7 +122,7 @@ spt_load(struct page *p)
 
     ASSERT(!p->loaded); // 메모리에 없는 것만 올린다. 
 
-    void *kpage = frame_alloc(p->type == PAGE_ZERO? PAL_ZERO : 0, p->upage);
+    void *kpage = frame_alloc(p->type == PAGE_ZERO? PAL_ZERO : 0, p);
     if(kpage == NULL)
         return false; // frame이 부족한 것이므로 false
     switch (p->type)
