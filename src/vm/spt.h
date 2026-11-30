@@ -53,6 +53,9 @@ struct page *spt_add_zero(void *upage, bool writable);
 bool spt_pin_buffer(const void *buffer, size_t size);
 void spt_unpin_buffer(const void *buffer, size_t size);
 
+bool spt_is_stack_access(const void *addr, const void *esp);
+bool spt_grow_stack(const void *addr);
+
 // 메모리에 load하는 함수
 bool spt_load(struct page *p);
 

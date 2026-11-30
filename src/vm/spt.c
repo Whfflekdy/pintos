@@ -1,6 +1,8 @@
 // SPT(Supplemental Page Table) 구현
 // hash table로 구현. 키: upage, 값: struct page
 
+#define STACK_LIMIT (8*1024*1024) // 메뉴얼
+
 #include "vm/spt.h"
 #include <debug.h>
 #include <string.h>
@@ -213,4 +215,20 @@ spt_unpin_buffer(const void *buffer, size_t size) // pin page들 unpin.
         if(p!= NULL && p->loaded)
             frame_unpin(p->kpage);
     }
+}
+
+bool
+spt_is_stack_access(const void *addr, const void *esp)
+{
+    const uint8_t *a = addr;
+    return a < (const uint8_t *) PHYS_BASE // 유저영역이고
+        && a>= (const uint8_t *)PHYS_BASE - STACK_LIMIT // 스택 최대 크기 안이고
+        && a>= (const uint8_t *) esp -32; // esp-32이상이면 .. 여기보다 아래는 스택 접근 x
+}
+
+bool
+spt_grow_stack(const void *addr)
+{
+    struct page *p = spt_add_zero(pg_round_down(addr), true);
+    return p != NULL && spt_load(p); // frame 부족 혹은 메모리 부족이면 false, 같은 페이지가 있으면 false
 }

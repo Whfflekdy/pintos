@@ -168,6 +168,14 @@ page_fault (struct intr_frame *f)
          if(spt_load(p))
             return;
       }
+      else if(p== NULL) // spt에 없는데 스택이 자라나려는 걸로 보이면 새 스택 page 생성
+      {
+         void *esp = user ? f->esp : thread_current()->esp; // 유저 모드에서 난 fault이면 f->esp는 user esp
+         // 커널 모드에서 난 falut면 f->esp는 커널 스택이라, 이전에 저장해둔 거 씀.
+
+         if(spt_is_stack_access(fault_addr, esp) &&spt_grow_stack(fault_addr))
+            return;
+      }
    }
 #endif
   /* 추가: 유저 모드에서 난 fault, 또는 커널이 유저 주소를 건드리다 난 fault

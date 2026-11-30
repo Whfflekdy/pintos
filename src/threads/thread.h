@@ -121,6 +121,7 @@ struct thread
     /* SPT field = 이 스레드의 유효한 page, 데이터의 위치(hash table 사용) */
    
     struct hash spt;
+    void *esp; // syscall에 들어올 때의 유저 esp. (stack growth)
 #endif
 
     // 부모-자식, 동기화 관련 필드들

@@ -44,7 +44,11 @@ check_addr(const void *vaddr){
   // 위 두 경우에 해당하지 않는다면 이 프로세스에 있는 주소가 아니므로 종료
   if(pagedir_get_page(thread_current()->pagedir, vaddr) == NULL
      && spt_find(thread_current(), (void *) vaddr) == NULL)
-     sys_exit(-1);
+     {  
+      // 스택이 아니거나, grow 할 수 없으면 종료.
+        if(!spt_is_stack_access(vaddr, thread_current()->esp) || !spt_grow_stack(vaddr))
+          sys_exit(-1);
+     }
 #else
   // prj 1과 동일
   if(pagedir_get_page(thread_current()-> pagedir, vaddr) == NULL)
@@ -427,6 +431,9 @@ syscall_handler (struct intr_frame *f UNUSED)
     esp -> | number |        esp -> | number |
   */
 
+#ifdef VM
+  thread_current()->esp = f->esp; // 유저 esp 저장. 
+#endif
   // 현재 스택에 쌓여있는 값 중 esp에 저장된 syscall num을 가져온다. 
   check_addr(f->esp);
   //int syscall_num = *(int*)f->esp;
