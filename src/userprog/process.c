@@ -742,7 +742,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       // frame table로 user frame을 받음. 
 #ifdef VM
       // lazy loading
-      if(spt_add_file(upage, file, ofs, page_read_bytes, page_zero_bytes, writable))
+      if(!spt_add_file(upage, file, ofs, page_read_bytes, page_zero_bytes, writable))
         return false;
 
       // 다음 page의 file 위치(ofs)
