@@ -14,6 +14,8 @@
 #include "userprog/process.h"   // for process_execute, process_wait
 #include "lib/string.h"         // for strlcpy
 #include "filesys/filesys.h"
+#include "filesys/inode.h"
+#include "filesys/directory.h"
 #ifdef VM
 #include "vm/spt.h"
 #endif
@@ -222,7 +224,7 @@ bool
 sys_create(const char *file, unsigned initial_size){
   check_str(file);
   lock_acquire(&filesys_lock);
-  bool ok = filesys_create(file, initial_size);
+  bool ok = filesys_create(file, initial_size, false);
   lock_release(&filesys_lock);
   return ok;
 }
@@ -341,6 +343,7 @@ sys_write(int fd, const void *buffer, unsigned size){
   // 없다면 -1 리턴, 
   // 있다면 file_write() 호출 및 쓰여진 바이트 수 반환
   if(file == NULL) return -1;
+  if(inode_is_dir(file_get_inode(file))) return -1; // dir에는 write 안 됨. 
 
 #ifdef VM
   // 파일 시스템이 디스크 lock을 쥔 채로 buffer에서 직접 읽기 때문에
@@ -417,6 +420,66 @@ sys_max_of_four_int (int a, int b, int c, int d)
   return m;
 }
 
+static bool
+sys_chdir(const char *dir)
+{
+  check_str(dir);
+  lock_acquire(&filesys_lock);
+  bool ok = filesys_chdir(dir);
+  lock_release(&filesys_lock);
+  return ok;
+}
+
+static bool 
+sys_mkdir(const char *dir)
+{ 
+  // 크기 0인 file create. 
+  check_str(dir);
+  lock_acquire(&filesys_lock);
+  bool ok = filesys_create(dir, 0, true);
+  lock_release(&filesys_lock);
+  return ok; 
+}
+
+static bool
+sys_readdir(int fd, char *name)
+{
+  struct file *f = fd_to_file (fd);
+  check_buffer (name, NAME_MAX + 1);
+  if (f == NULL || !inode_is_dir (file_get_inode (f)))
+    return false;
+
+  lock_acquire (&filesys_lock);
+  struct dir *dir = dir_open (inode_reopen (file_get_inode (f)));
+  bool ok = false;
+  if (dir != NULL)
+    {
+      dir_seek (dir, file_tell (f));     /* 지난번 위치부터 */
+      ok = dir_readdir (dir, name);
+      file_seek (f, dir_tell (dir));     /* 읽은 위치 저장 */
+      dir_close (dir);
+    }
+  lock_release (&filesys_lock);
+  return ok;
+}
+
+static bool
+sys_isdir(int fd)
+{
+  struct file *f = fd_to_file(fd);
+  return f!= NULL && inode_is_dir(file_get_inode(f));
+}
+
+// inode num = inode가 저장된 섹터 넘버.
+static int 
+sys_inumber(int fd)
+{
+  struct file *f = fd_to_file(fd);
+  if(f == NULL)
+    return -1;
+  return (int) inode_get_inumber(file_get_inode(f));
+}
+
 /* $int 0x30을 불렀을 때 호출되는 syscall_handler이다. */
 static void
 syscall_handler (struct intr_frame *f UNUSED) 
@@ -440,7 +503,7 @@ syscall_handler (struct intr_frame *f UNUSED)
   int num = (int)get_arg(f,0);
 
   // 유효한 시스템 콜 번호인지 확인
-  if(num<0 || num>14)
+  if(num<0 || num>SYS_INUMBER)
     sys_exit(-1);
 
   // 시스템 콜 번호에 따라 분기
@@ -544,6 +607,21 @@ syscall_handler (struct intr_frame *f UNUSED)
                                     (int) get_arg (f, 3), (int) get_arg (f, 4));
       break;
     }
+    case SYS_CHDIR:
+      f->eax = sys_chdir ((const char *) get_arg (f, 1));
+      break;
+    case SYS_MKDIR:
+      f->eax = sys_mkdir ((const char *) get_arg (f, 1));
+      break;
+    case SYS_READDIR:
+      f->eax = sys_readdir ((int) get_arg (f, 1), (char *) get_arg (f, 2));
+      break;
+    case SYS_ISDIR:
+      f->eax = sys_isdir ((int) get_arg (f, 1));
+      break;
+    case SYS_INUMBER:
+      f->eax = sys_inumber ((int) get_arg (f, 1));
+      break;
     default:
       sys_exit (-1);            /* 알 수 없는 시스템 콜 번호 */
   }

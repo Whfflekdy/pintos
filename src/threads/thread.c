@@ -14,6 +14,7 @@
 #include "devices/timer.h"
 #ifdef USERPROG
 #include "userprog/process.h"
+#include "filesys/directory.h"
 #endif
 
 /* Random value for struct thread's `magic' member.
@@ -209,6 +210,10 @@ thread_create (const char *name, int priority,
   #ifdef USERPROG
   // t의 자식 부모 관계 설정(현재의 current는 부모)
   t->parent = thread_current();
+  // 자식은 부모의 cwd를 물려받아서 같은 dir을 한 번 더 엶. 
+  if(thread_current()->cwd != NULL){
+      t->cwd=dir_reopen(thread_current()->cwd);
+  }
   #endif
 
   /* Stack frame for kernel_thread(). */

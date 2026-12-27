@@ -138,6 +138,7 @@ struct thread
     // 특정 fd로 파일 객체를 매핑하기 위한 fd table
     struct file *fd_table[FD_MAX];
     struct file *exec_file; /* 실행줄인 파일 (쓰기 금지)*/
+    struct dir *cwd;        /* 현재 작업 디렉터리. NULL이면 루트 디렉터리. */
 #endif
    // Alarm Clock 관련 필드의 경우 
    // threads 빌드(USERPROG 없음)와 userprog 빌드 모두에 써야 하기에 

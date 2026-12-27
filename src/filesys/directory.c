@@ -26,7 +26,7 @@ struct dir_entry
 bool
 dir_create (block_sector_t sector, size_t entry_cnt)
 {
-  return inode_create (sector, entry_cnt * sizeof (struct dir_entry));
+  return inode_create (sector, entry_cnt * sizeof (struct dir_entry), true);
 }
 
 /* Opens and returns the directory for the given INODE, of which
@@ -201,6 +201,26 @@ dir_remove (struct dir *dir, const char *name)
   if (inode == NULL)
     goto done;
 
+  // 디렉토리를 지우는 상황
+  // 1: 아무도 열고 있지 않을 때
+  // 2: 비어있을 때.
+  // 1,2를 모두 만족해야 지움. 
+  if(inode_is_dir(inode))
+    {
+      struct dir *target;
+      bool empty;
+
+      if(inode_open_cnt(inode)>1)// 1 만족x. 누군가 열고있음
+        goto done;
+      target = dir_open(inode_reopen(inode));
+      if(target == NULL)
+        goto done;
+      empty = dir_is_empty(target);
+      dir_close(target);
+      if(!empty)
+        goto done; 
+    }
+
   /* Erase directory entry. */
   e.in_use = false;
   if (inode_write_at (dir->inode, &e, sizeof e, ofs) != sizeof e) 
@@ -226,11 +246,38 @@ dir_readdir (struct dir *dir, char name[NAME_MAX + 1])
   while (inode_read_at (dir->inode, &e, sizeof e, dir->pos) == sizeof e) 
     {
       dir->pos += sizeof e;
-      if (e.in_use)
+      // . 과 ..을 돌려주면 안 됨. 
+      if (e.in_use && strcmp(e.name, ".") && strcmp(e.name, ".."))
         {
           strlcpy (name, e.name, NAME_MAX + 1);
           return true;
         } 
     }
   return false;
+}
+
+bool
+dir_is_empty(struct dir *dir)
+{
+  struct dir_entry e;
+  off_t ofs;
+
+  for(ofs=0; inode_read_at(dir->inode, &e, sizeof e, ofs) == sizeof e;
+      ofs += sizeof e)
+    if(e.in_use && strcmp(e.name, ".") && strcmp(e.name, ".."))
+      return false;
+  return true;
+}
+
+// fd의 file pos와 dir의 pos를 맞추기 위해 필요.
+void 
+dir_seek(struct dir *dir, off_t pos)
+{
+  dir->pos = pos;
+}
+
+off_t
+dir_tell(struct dir *dir)
+{
+  return dir->pos;
 }

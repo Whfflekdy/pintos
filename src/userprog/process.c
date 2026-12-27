@@ -275,6 +275,8 @@ process_exit (void)
       file_close (cur->exec_file);   /* 내부에서 file_allow_write 호출됨 */
       cur->exec_file = NULL;
     }
+  dir_close(cur->cwd); // cwd를 닫아야 open_cnt가 줄기에.
+  cur->cwd = NULL;
   lock_release (&filesys_lock);
 
     // 부모가 준 상자(cp)가 있다면 정보 갱신 후 부모 깨우기
